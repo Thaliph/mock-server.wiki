@@ -18,14 +18,15 @@ Outbound HTTPS is, when the client trusts the injected bundle ([TLS interception
 Inbound HTTPS is not decrypted, so it is not discovered.
 
 **What about egress (calls my service makes)?**
-Not recorded yet (planned, F7 to F9). Today the reports describe what the deployment exposes.
+Yes, for HTTP and intercepted HTTPS: each sidecar records the calls and the controller merges them per
+deployment. See [Egress aggregation](Egress-aggregation).
 
 **Can I mock a dependency or load-test?**
-Not yet: mock mode (F10) and load testing (F11) are planned. `spec.mode: mock` is accepted but does
-nothing.
+Mock mode (F10) is available: `spec.mode: mock` answers a Deployment's outbound calls from its recorded egress,
+and the real destination is not called. See [Mock mode](Mock-mode). Load testing (F11) is available too, off by default: see [Load test](Load-test).
 
 **Is there a UI or an OpenAPI file?**
-Planned (F6). Today use the JSON [read API](Reading-the-API).
+Yes: an OpenAPI 3.1 document and a Swagger UI per deployment. See [Reading the API](Reading-the-API).
 
 **How do I see what was discovered?**
 `kubectl port-forward` to a controller pod and `GET /v1/workloads/<ns>/<dep>/report`, or
