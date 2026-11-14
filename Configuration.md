@@ -74,23 +74,10 @@ Chart `deploy/helm/mimic` (`oci://ghcr.io/thaliph/charts/mimic` once a v2 releas
 | `networkPolicy.webhookFrom` | `[]` | `from` peers for port 8443. Empty: any source (the API server's address depends on the cluster). |
 | `networkPolicy.metricsNamespaceSelector` | `{}` | Namespaces allowed to scrape port 8081, in addition to the release namespace. |
 | `networkPolicy.sidecarApiFrom` | `[]` | `from` peers for the sidecar API port. Empty: any source (injected pods can be anywhere). |
-| `mesh.enabled` | `true` | Kill switch of the cluster, `MIMIC_MESH` (`on`/`off`). `false`: the controller serves no mesh view (`404`), watches nothing, and the ClusterRole drops the mesh rules; sidecars keep the plain relay. See [Mesh](Mesh). |
-| `mesh.clusterName` | `local` | `MIMIC_CLUSTER_NAME`. 1-63 characters of `a-z`, `0-9`, `-`, starting and ending with a letter or digit. |
-| `mesh.watchTimeout` | `30s` | `MIMIC_MESH_WATCH_TIMEOUT`. A held view request ends `304` after this long without a change. 100ms-10m. |
-| `mesh.debounce` | `100ms` | `MIMIC_MESH_DEBOUNCE`. Changes are coalesced for this long, doubled up to 1s while they keep arriving. 10ms-1s. |
-| `mesh.viewCacheBytes` | `64Mi` | `MIMIC_MESH_VIEW_CACHE_BYTES`. Built views cached per replica; at least `maxViewBytes`, at most 4Gi. |
-| `mesh.maxServices` | `1024` | `MIMIC_MESH_MAX_SERVICES`. Services in one view, 1-100000. |
-| `mesh.maxEndpoints` | `10000` | `MIMIC_MESH_MAX_ENDPOINTS`. Endpoints in one view, 1-1000000. |
-| `mesh.maxViewBytes` | `4Mi` | `MIMIC_MESH_MAX_VIEW_BYTES`. Largest serialised view, 64Ki-256Mi. |
-| `mesh.maxWatches` | `10000` | `MIMIC_SIDECAR_API_MAX_WATCHES`. Held view requests at once per replica, 1-1000000; over it `503` with `Retry-After`. |
-| `mesh.staleAfter` | `60s` | `MIMIC_MESH_STALE_AFTER`, handed to injected sidecars. A view is stale after this long without contact with the controller. 1s-1h. |
-| `mesh.startupWait` | `2s` | `MIMIC_MESH_STARTUP_WAIT`, handed to injected sidecars. Wait for the first view before the sidecar is ready. 0s-1m. |
 | `metrics.serviceMonitor.enabled` | `false` | Prometheus Operator `ServiceMonitor` for the controller admin port. |
 | `metrics.serviceMonitor.interval` | `30s` | |
 
-The mesh values are the variables of the same name (an invalid one exits the controller with 2); see [Mesh](Mesh).
-
-The chart does **not** expose `MIMIC_STORE_*`, the other `MIMIC_SIDECAR_API_*` (including `MIMIC_SIDECAR_API_MAX_WATCHES_PER_POD` and `MIMIC_SIDECAR_API_WATCH_NAMESPACE_PERCENT`), `MIMIC_UI_ADDR` or the
+The chart does **not** expose `MIMIC_STORE_*`, `MIMIC_SIDECAR_API_*`, `MIMIC_UI_ADDR` or the
 sidecar's `MIMIC_DISCOVERY_*` tunables: their defaults apply.
 
 ## Environment variables
@@ -137,19 +124,6 @@ sidecar's `MIMIC_DISCOVERY_*` tunables: their defaults apply.
 | `MIMIC_STORE_MAX_DEPLOYMENTS` | `50` | Deployments with data per namespace. 1-100000. |
 | `MIMIC_STATUS_INTERVAL` | `30s` | 1s-1h (chart: `controller.status.interval`). |
 | `MIMIC_STATUS_POD_WINDOW` | `5m` | 1s-24h (chart: `controller.status.podWindow`). |
-| `MIMIC_MESH` | `on` | `on` or `off`. `off`: no mesh view is served (`404`) and no watch is started. Chart: `mesh.enabled`. |
-| `MIMIC_CLUSTER_NAME` | `local` | Cluster name in the view; 1-63 characters of `a-z`, `0-9`, `-`, starting and ending with a letter or digit. |
-| `MIMIC_MESH_MAX_SERVICES` | `1024` | Services in one view, 1-100000; the rest is left out. |
-| `MIMIC_MESH_MAX_ENDPOINTS` | `10000` | Endpoints in one view, 1-1000000. |
-| `MIMIC_MESH_MAX_VIEW_BYTES` | `4Mi` | Largest serialised view, 64Ki-256Mi. |
-| `MIMIC_MESH_WATCH_TIMEOUT` | `30s` | Wait of a held view request before `304`, 100ms-10m. |
-| `MIMIC_MESH_DEBOUNCE` | `100ms` | Coalescing of changes, doubled up to 1s while they keep arriving, 10ms-1s. |
-| `MIMIC_MESH_VIEW_CACHE_BYTES` | `64Mi` | Built views (and their gzip copies) cached per replica, least recently used evicted first; at least `MIMIC_MESH_MAX_VIEW_BYTES`, at most 4Gi. |
-| `MIMIC_MESH_STALE_AFTER` | `60s` | 1s-1h. Not used by the controller: passed to the sidecars it injects. |
-| `MIMIC_MESH_STARTUP_WAIT` | `2s` | 0s-1m. Passed to the sidecars like the previous one. |
-| `MIMIC_SIDECAR_API_MAX_WATCHES` | `10000` | Held mesh requests at once per replica, 1-1000000; over it `503` with `Retry-After: 1`. |
-| `MIMIC_SIDECAR_API_MAX_WATCHES_PER_POD` | `2` | Held mesh requests at once per pod, 1-100; over it `503` `watch_limit` at once. Not set by the chart. |
-| `MIMIC_SIDECAR_API_WATCH_NAMESPACE_PERCENT` | `25` | Share of `MIMIC_SIDECAR_API_MAX_WATCHES` one namespace may hold at once, 1-100 %, at least the per-pod cap. Not set by the chart. |
 | `MIMIC_UI_ADDR` | `127.0.0.1:8080` | Read API; plain HTTP, loopback peers only. |
 
 ### Sidecar
@@ -184,14 +158,6 @@ Set by the webhook; the defaults are what it sets unless noted.
 | `MIMIC_MOCK_LATENCY_FACTOR` | `1` | Latency factor until the first pull answer, 0 to 100 with at most 2 fractional digits. Set by the webhook when it is not 1. |
 | `MIMIC_MOCK_PASSTHROUGH` | empty | Destinations a mocked pod still reaches for real, the `spec.tls.exclude` grammar. Set by the webhook from `spec.mock.passthrough`. |
 | `MIMIC_MOCK_MAX_PENDING` | `1024` | Mocked requests pending at once; more get `599` (`overload`). 1-65536. Sized with the 128 Mi sidecar limit. |
-| `MIMIC_MESH` | `off` | `on` or `off` (anything else exits 2). `off`: no view is pulled, nothing is classified. The webhook always sets it from the controller's own `MIMIC_MESH`; a pod injected before M1 keeps the default and pulls nothing. See [Mesh](Mesh). |
-| `MIMIC_MESH_STALE_AFTER` | `60s` | 1s-1h. Set by the webhook. |
-| `MIMIC_MESH_STARTUP_WAIT` | `2s` | 0s-1m. Set by the webhook. |
-| `MIMIC_MESH_MAX_SERVICES`, `MIMIC_MESH_MAX_ENDPOINTS`, `MIMIC_MESH_MAX_VIEW_BYTES` | `1024`, `10000`, `4Mi` | Same bounds and ranges as the controller's, applied to the view read. Set by the webhook when they differ from the defaults. |
-| `MIMIC_MESH_CONNECT_TIMEOUT` | `2s` | Time allowed to connect to a pod, 100ms-10s. Not set by the webhook. |
-| `MIMIC_MESH_POOL_IDLE_TIMEOUT` | `90s` | A pooled connection to a pod idle this long is closed, 1s-1h. Not set by the webhook. |
-| `MIMIC_MESH_OPAQUE_PORTS` | `25,587,3306,4444,5432,6379,9300,11211,22,21` | Ports whose in-scope connections keep the byte relay with no detection wait: at most 256 numbers from 1 to 65535, or `none`. Not set by the webhook. |
-| `MIMIC_METRICS_MAX_ENDPOINTS` | `256` | Endpoints with a label of their own in the per-pod mesh metrics, 1-10000; the next ones are `other`. Not set by the webhook. |
 | `MIMIC_DISCOVERY_REDACT_NAMES` | empty | Set by the webhook from `spec.discovery.redact`. At most 64 names. |
 
 ### `mimic-init` and `mimic-trust`

@@ -58,54 +58,6 @@ No access to pods, Deployments, ReplicaSets or other Secrets. Whoever can `exec`
 or the controller pods can obtain the TLS seed: restrict that access. Whoever can use `pods/portforward`
 in the release namespace can read every discovered report.
 
-## Mesh
-
-The [mesh](Mesh) is on by default (`mesh.enabled`); with `false` the controller serves no view, watches
-nothing and the rules below are not rendered.
-
-**What the controller reads, cluster-wide (ClusterRole, only with `mesh.enabled`):**
-
-| Resource | Verbs |
-|---|---|
-| `services`, `endpointslices` (`discovery.k8s.io`) | `get`, `list`, `watch` |
-| `deployments` (`apps`) | `get`, `list`, `watch` |
-| `mimicconfigs` | `get`, `list`, `watch` |
-| `mimicconfigs/status` | `patch` |
-| `referencegrants` (`gateway.networking.k8s.io`) | `get`, `list`, `watch` |
-
-Nothing watched is writable. The ClusterRole has **no Secret rule**: Secrets stay in the namespaced Role,
-limited by name to the two chart Secrets. The Gateway API CRD may be absent; the rule is then harmless,
-and with no CRD nobody consents to a cross-namespace destination (fail closed).
-
-Deployments: the controller asks the API server for their **metadata only**, but RBAC cannot limit a read
-to metadata, so the grant covers whole Deployment objects in every namespace. The same cluster-wide read
-applies to Services, EndpointSlices and MimicConfigs. A compromised controller could therefore read
-every Deployment spec.
-
-**View isolation.** `GET /v1/workloads/<deployment>/mesh` serves a pod only the view of its own
-deployment. The pod's name comes from the `TokenReview` of its projected token (a token without a pod
-identity, or whose pod does not belong to the deployment named in the path, gets `403`), and the
-namespace comes from the token's service-account username, never from the path. The view cache is keyed
-by namespace first, so no view crosses namespaces. Pod identity is a name pattern on the token-bound pod
-name; it cannot cross namespaces.
-
-**Watch caps.** A sidecar holds its request open until the view changes. To keep one pod or one
-namespace from exhausting the budget for the others: at most `MIMIC_SIDECAR_API_MAX_WATCHES_PER_POD`
-(2) held requests per pod, at most `MIMIC_SIDECAR_API_WATCH_NAMESPACE_PERCENT` (25 %) of
-`MIMIC_SIDECAR_API_MAX_WATCHES` (10000 per replica) per namespace; over a cap the request gets
-`503 watch_limit` at once. Held requests have a budget of their own, so pushes and TLS issuance are
-served even when it is full. See [Configuration](Configuration).
-
-**Cross-namespace destinations.** A destination in another namespace is in the view only if a
-`ReferenceGrant` in the destination namespace allows it: `from` = (`mimic.platform.io`, `MimicConfig`,
-the caller's namespace), `to` = (core group, `Service`, the name or none). Deleting the grant removes the
-destination from the view; the `MimicConfig` shows `ResolvedRefs: False`, reason `RefNotPermitted`.
-
-**TLS re-origination.** A call the sidecar intercepts is re-originated over TLS to the chosen pod, and
-the pod's certificate is verified against the Service name (the SNI the app sent, else
-`<name>.<namespace>.svc`), never the pod IP. Hostname verification cannot be turned off and a pod is
-never spoken to in cleartext. See [TLS interception](TLS-interception).
-
 ## Network
 
 - **Webhook (8443):** open to any source by default, because the API server's address depends on the
